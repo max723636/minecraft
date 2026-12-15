@@ -13,10 +13,10 @@ import org.bukkit.entity.Player;
 public final class ChessCommand implements CommandExecutor, TabCompleter {
     private static final String USAGE =
         "MineChess — /chess create [white|black] | bot [0-20] [white|black] | invite <Spieler> | accept | "
-        + "join <ID> | gui | draw | leave | info | connect";
+        + "join <ID> | gui | draw | leave | info | connect [Chess.com-Name] | disconnect";
     private static final List<String> PLAYER_COMMANDS =
-        List.of("create", "bot", "invite", "accept", "join", "gui", "draw", "resign", "leave", "info", "connect");
-    private static final List<String> ADMIN_COMMANDS = List.of("stockfish", "remove");
+        List.of("create", "bot", "invite", "accept", "join", "gui", "draw", "resign", "leave", "info", "connect", "disconnect");
+    private static final List<String> ADMIN_COMMANDS = List.of("engine", "stockfish", "remove");
 
     private final MineChessPlugin plugin;
     private final ChessManager games;
@@ -32,15 +32,9 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
-        if (sub.equals("connect")) {
-            Msg.warn(sender, "Chess.com-Synchronisierung ist noch nicht aktiv.");
-            Msg.info(sender, "Die öffentliche PubAPI ist schreibgeschützt. Für das Senden von Zügen ist eine "
-                + "separate autorisierte Connected-Board-Freigabe erforderlich.");
-            return true;
-        }
         if (ADMIN_COMMANDS.contains(sub)) {
             if (!sender.hasPermission("minechess.admin")) Msg.error(sender, "Keine Berechtigung.");
-            else if (sub.equals("stockfish")) games.testEngine(sender);
+            else if (sub.equals("stockfish") || sub.equals("engine")) games.testEngine(sender);
             else if (args.length < 2) Msg.error(sender, "Nutze /chess remove <ID>");
             else games.removeByAdmin(sender, args[1]);
             return true;
@@ -73,6 +67,11 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
             case "draw" -> games.draw(player);
             case "leave", "resign" -> games.leave(player);
             case "info" -> info(player);
+            case "connect" -> {
+                if (args.length < 2) plugin.chessCom().status(player);
+                else plugin.chessCom().connect(player, args[1]);
+            }
+            case "disconnect" -> plugin.chessCom().disconnect(player);
             default -> Msg.info(player, USAGE);
         }
         return true;
@@ -92,7 +91,7 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
     }
 
     private void bot(Player player, String[] args) {
-        int level = Math.clamp(plugin.getConfig().getInt("stockfish.skill-level"), 0, 20);
+        int level = Math.clamp(plugin.getConfig().getInt("bot.skill-level"), 0, 20);
         boolean white = true;
         for (int i = 1; i < args.length; i++) {
             Boolean chosen = color(args[i]);
@@ -108,7 +107,7 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
             }
         }
         ChessGame game = games.create(player, white, level);
-        if (game != null) Msg.ok(player, "Partie gegen Stockfish (Stufe " + level + ") beginnt.");
+        if (game != null) Msg.ok(player, "Partie gegen den Computer (Stufe " + level + ") beginnt.");
     }
 
     private void info(Player player) {
@@ -116,6 +115,8 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
         if (own != null) {
             Msg.info(player, "Deine Partie: " + own.id() + " · Züge: " + String.join(" ", own.moves()));
         }
+        String linked = plugin.chessCom().linkedName(player.getUniqueId());
+        if (linked != null) Msg.info(player, "Chess.com-Konto: " + linked);
         String open = String.join(", ", openIds());
         Msg.info(player, open.isEmpty() ? "Keine offenen Partien." : "Offene Partien: " + open);
     }

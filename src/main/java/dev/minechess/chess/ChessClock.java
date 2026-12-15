@@ -15,6 +15,8 @@ public final class ChessClock {
         this.incrementMillis = incrementMillis;
     }
 
+    public boolean isRunning() { return running; }
+
     public void start(boolean whiteToMove, long now) {
         this.whiteToMove = whiteToMove;
         this.since = now;

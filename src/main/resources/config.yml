@@ -1,21 +1,26 @@
-# Stockfish must be installed separately on the server host.
+# MineChess configuration. Changes take effect after a server restart.
+
+bot:
+  # Strength of the computer opponent from 0 (weak) to 20 (strong); /chess bot <level> overrides it.
+  skill-level: 8
+  # Thinking time per move in milliseconds.
+  move-time-ms: 1000
+
+# Optional. Without Stockfish (or if it cannot be started) the built-in AI plays.
 stockfish:
   enabled: false
   path: "stockfish"
-  skill-level: 8
-  move-time-ms: 700
 
 clock:
   enabled: true
   initial-seconds: 600
   increment-seconds: 5
 
+game:
+  # A player who stays away this long loses, if the opponent is still there (0 = never).
+  # The clock is paused while a player is offline.
+  disconnect-forfeit-seconds: 120
+
 board:
   # How long a finished board stays before the old blocks come back.
   remove-after-finish-seconds: 30
-
-# Chess.com does not expose a public write/move API through PubAPI.
-# Keep disabled until an authorized Connected Board integration is approved.
-chesscom:
-  enabled: false
-  status: "not-authorized"

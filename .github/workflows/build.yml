@@ -27,6 +27,14 @@ jobs:
           set -o pipefail
           mvn -B clean package 2>&1 | tee build.log
 
+      - name: Smoke test on a real Paper server
+        id: smoke
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          bash ci/smoke-test.sh 2>&1 | tee smoke-run.log
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -40,6 +48,8 @@ jobs:
         run: |
           mkdir -p /tmp/out
           cp build.log /tmp/out/ || true
+          cp smoke-run.log /tmp/out/ 2>/dev/null || true
+          cp smoke/server.log /tmp/out/ 2>/dev/null || true
           cp target/minechess-*.jar /tmp/out/ 2>/dev/null || true
           cp -r target/surefire-reports /tmp/out/ 2>/dev/null || true
           echo "${GITHUB_SHA}" > /tmp/out/commit.txt
@@ -47,6 +57,7 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan build-output
           git rm -rf . > /dev/null
+          git clean -fdxq
           cp -r /tmp/out/. .
           git add -A
           git commit -q -m "Build output for ${GITHUB_SHA}"

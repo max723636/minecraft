@@ -2,7 +2,7 @@ package dev.minechess.chess;
 
 import com.github.bhlangonijr.chesslib.move.Move;
 import dev.minechess.MineChessPlugin;
-import dev.minechess.engine.StockfishClient;
+import dev.minechess.engine.ChessEngine;
 import dev.minechess.gui.ChessGui;
 import dev.minechess.render.BoardLayout;
 import dev.minechess.render.BoardRenderer;
@@ -30,7 +30,7 @@ public final class ChessManager {
     private final MineChessPlugin plugin;
     private final BoardRenderer renderer;
     private final GameStore store;
-    private final StockfishClient engine; // null if disabled
+    private final ChessEngine engine;
     private final ExecutorService engineThread = Executors.newSingleThreadExecutor(task -> {
         Thread thread = new Thread(task, "MineChess-engine");
         thread.setDaemon(true);
@@ -41,8 +41,10 @@ public final class ChessManager {
     private final Map<String, Map<String, Object>> unloaded = new LinkedHashMap<>();
     private final Map<UUID, String> playerGames = new HashMap<>();
     private final Map<UUID, Invite> invites = new HashMap<>();
+    /** When a human player of a running game went away. */
+    private final Map<UUID, Long> offlineSince = new HashMap<>();
 
-    public ChessManager(MineChessPlugin plugin, BoardRenderer renderer, GameStore store, StockfishClient engine) {
+    public ChessManager(MineChessPlugin plugin, BoardRenderer renderer, GameStore store, ChessEngine engine) {
         this.plugin = plugin;
         this.renderer = renderer;
         this.store = store;
@@ -60,13 +62,9 @@ public final class ChessManager {
 
     // ---- starting and ending ------------------------------------------------
 
-    /** @param botLevel 0-20 to play Stockfish, -1 to wait for a human */
+    /** @param botLevel 0-20 to play the computer, -1 to wait for a human */
     public ChessGame create(Player player, boolean asWhite, int botLevel) {
         if (busy(player)) return null;
-        if (botLevel >= 0 && engine == null) {
-            Msg.error(player, "Kein Computergegner: stockfish.enabled steht in der config.yml auf false.");
-            return null;
-        }
         World world = player.getWorld();
         Location at = player.getLocation();
         BoardLayout layout = BoardLayout.inFrontOf(at.getBlockX(), at.getBlockY(), at.getBlockZ(),
@@ -203,8 +201,33 @@ public final class ChessManager {
 
     /** A board nobody has joined disappears with its owner. */
     public void quit(Player player) {
+        UUID id = player.getUniqueId();
         closeOpenBoard(player);
-        invites.remove(player.getUniqueId());
+        invites.remove(id);
+        ChessGame game = gameOf(id);
+        if (game == null || game.status() != ChessGame.Status.ACTIVE) return;
+        offlineSince.put(id, now());
+        syncClock(game, id);
+        if (!game.againstBot()) {
+            int grace = plugin.getConfig().getInt("game.disconnect-forfeit-seconds");
+            Msg.warn(online(game.opponent(id)), player.getName() + " hat die Verbindung verloren. Die Uhr ist angehalten"
+                + (grace > 0 ? "; nach " + grace + " Sekunden gewinnst du kampflos." : "."));
+        }
+    }
+
+    /** A player came back: restart the clock and point to the running game. */
+    public void joined(Player player) {
+        UUID id = player.getUniqueId();
+        offlineSince.remove(id);
+        ChessGame game = gameOf(id);
+        if (game == null) return;
+        if (game.status() == ChessGame.Status.ACTIVE) {
+            syncClock(game, null);
+            Msg.warn(player, "Deine Partie " + game.id() + " läuft noch. /chess gui öffnet das Brett.");
+            if (!game.againstBot()) Msg.info(online(game.opponent(id)), player.getName() + " ist wieder da.");
+        } else if (game.status() == ChessGame.Status.WAITING) {
+            Msg.warn(player, "Dein Brett " + game.id() + " wartet noch auf einen Gegner.");
+        }
     }
 
     // ---- moving -------------------------------------------------------------
@@ -275,13 +298,9 @@ public final class ChessManager {
     // ---- engine -------------------------------------------------------------
 
     private void requestBotMove(ChessGame game) {
-        if (engine == null) {
-            finish(game, new ChessGame.Outcome(null, "Partie abgebrochen: Stockfish ist deaktiviert."));
-            return;
-        }
         List<String> history = game.moves();
         int level = game.botLevel();
-        int moveTime = Math.clamp(plugin.getConfig().getInt("stockfish.move-time-ms"), 50, 10_000);
+        int moveTime = Math.clamp(plugin.getConfig().getInt("bot.move-time-ms"), 50, 10_000);
         engineThread.execute(() -> {
             try {
                 String answer = engine.bestMove(history, level, moveTime);
@@ -306,21 +325,18 @@ public final class ChessManager {
 
     private void botFailed(ChessGame game, int ply, String reason) {
         if (!current(game, ply)) return;
-        plugin.getLogger().warning("Stockfish: " + reason);
-        finish(game, new ChessGame.Outcome(null, "Partie abgebrochen: Stockfish antwortet nicht."));
+        plugin.getLogger().warning("Computergegner: " + reason);
+        finish(game, new ChessGame.Outcome(null, "Partie abgebrochen: Der Computergegner antwortet nicht."));
     }
 
     public void testEngine(CommandSender sender) {
-        if (engine == null) {
-            Msg.error(sender, "stockfish.enabled steht in der config.yml auf false (danach Server neu starten).");
-            return;
-        }
         engineThread.execute(() -> {
             try {
                 engine.ensureStarted();
-                onMainThread(() -> Msg.ok(sender, "Stockfish läuft und antwortet."));
+                String name = engine.name();
+                onMainThread(() -> Msg.ok(sender, "Computergegner bereit: " + name + "."));
             } catch (IOException ex) {
-                onMainThread(() -> Msg.error(sender, "Stockfish startet nicht: " + ex.getMessage()));
+                onMainThread(() -> Msg.error(sender, "Der Computergegner startet nicht: " + ex.getMessage()));
             }
         });
     }
@@ -347,6 +363,25 @@ public final class ChessManager {
             }
         }
         invites.values().removeIf(invite -> invite.expires() < time);
+        checkForfeits(time);
+    }
+
+    /** A player who stays away loses, but only if the opponent is there to win. */
+    private void checkForfeits(long time) {
+        long grace = plugin.getConfig().getInt("game.disconnect-forfeit-seconds") * 1000L;
+        if (grace <= 0) return;
+        for (ChessGame game : new ArrayList<>(games.values())) {
+            if (game.status() != ChessGame.Status.ACTIVE || game.againstBot()) continue;
+            boolean whiteAway = online(game.white()) == null;
+            boolean blackAway = online(game.black()) == null;
+            if (whiteAway == blackAway) continue;
+            UUID away = whiteAway ? game.white() : game.black();
+            Long since = offlineSince.get(away);
+            if (since != null && time - since >= grace) {
+                finish(game, new ChessGame.Outcome(game.opponent(away),
+                    color(!whiteAway) + " gewinnt – der Gegner hat die Verbindung verloren."));
+            }
+        }
     }
 
     public void load() {
@@ -375,8 +410,13 @@ public final class ChessManager {
             games.put(id, game);
             register(game.white(), id);
             register(game.black(), id);
-            if (game.status() == ChessGame.Status.ACTIVE && game.clock() != null) {
-                game.clock().start(game.whiteToMove(), now());
+            if (game.status() == ChessGame.Status.ACTIVE) {
+                for (UUID id : new UUID[] {game.white(), game.black()}) {
+                    if (id != null && !id.equals(ChessGame.BOT) && online(id) == null) {
+                        offlineSince.putIfAbsent(id, now());
+                    }
+                }
+                syncClock(game, null);
             }
             renderer.render(game, world);
             if (game.status() == ChessGame.Status.ACTIVE && ChessGame.BOT.equals(game.playerToMove())) {
@@ -407,9 +447,8 @@ public final class ChessManager {
         game.setStatus(ChessGame.Status.ACTIVE);
         if (!plugin.getConfig().getBoolean("clock.enabled")) return;
         long initial = Math.max(10, plugin.getConfig().getInt("clock.initial-seconds")) * 1000L;
-        ChessClock clock = new ChessClock(initial, initial, incrementMillis());
-        clock.start(game.whiteToMove(), now());
-        game.setClock(clock);
+        game.setClock(new ChessClock(initial, initial, incrementMillis()));
+        syncClock(game, null);
     }
 
     private void finish(ChessGame game, ChessGame.Outcome outcome) {
@@ -441,7 +480,22 @@ public final class ChessManager {
         save();
     }
 
+    /** The clock runs only while every human player of the game is online. */
+    private void syncClock(ChessGame game, UUID leaving) {
+        ChessClock clock = game.clock();
+        if (clock == null || game.status() != ChessGame.Status.ACTIVE) return;
+        boolean present = true;
+        for (UUID id : new UUID[] {game.white(), game.black()}) {
+            if (id == null || id.equals(ChessGame.BOT)) continue;
+            if (id.equals(leaving) || online(id) == null) present = false;
+        }
+        if (present && !clock.isRunning()) clock.start(game.whiteToMove(), now());
+        else if (!present && clock.isRunning()) clock.stop(now());
+    }
+
     private void release(ChessGame game) {
+        offlineSince.remove(game.white());
+        offlineSince.remove(game.black());
         playerGames.values().removeIf(game.id()::equals);
         invites.values().removeIf(invite -> invite.gameId().equals(game.id()));
     }

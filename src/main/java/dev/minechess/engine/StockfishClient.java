@@ -8,7 +8,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /** UCI process wrapper. All calls block: never use them on the server's main thread. */
-public final class StockfishClient implements AutoCloseable {
+public final class StockfishClient implements ChessEngine {
     private static final String END = "<end of engine output>";
     private static final long HANDSHAKE_MILLIS = 5_000;
 
@@ -20,7 +20,9 @@ public final class StockfishClient implements AutoCloseable {
 
     public StockfishClient(String path) { this.path = path; }
 
-    public synchronized void ensureStarted() throws IOException {
+    @Override public String name() { return "Stockfish"; }
+
+    @Override public synchronized void ensureStarted() throws IOException {
         if (closed) throw new IOException("Engine wurde beendet.");
         if (process != null && process.isAlive()) return;
         Process started = new ProcessBuilder(path).redirectErrorStream(true).start();
@@ -46,7 +48,7 @@ public final class StockfishClient implements AutoCloseable {
      * @param moves all moves from the start position in UCI notation
      * @return the engine's move in UCI notation
      */
-    public synchronized String bestMove(List<String> moves, int skill, int moveTimeMillis) throws IOException {
+    @Override public synchronized String bestMove(List<String> moves, int skill, int moveTimeMillis) throws IOException {
         ensureStarted();
         try {
             send("setoption name Skill Level value " + skill);

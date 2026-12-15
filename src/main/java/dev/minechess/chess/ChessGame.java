@@ -11,7 +11,7 @@ import java.util.*;
 
 /** State of one game. Knows the rules (through Chesslib), but nothing about the server. */
 public final class ChessGame {
-    /** Stands in for Stockfish in the player slots. */
+    /** Stands in for the computer opponent in the player slots. */
     public static final UUID BOT = new UUID(0L, 0L);
 
     public enum Status { WAITING, ACTIVE, FINISHED }

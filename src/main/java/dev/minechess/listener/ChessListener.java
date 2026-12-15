@@ -122,10 +122,7 @@ public final class ChessListener implements Listener {
     }
 
     @EventHandler public void onJoin(PlayerJoinEvent event) {
-        ChessGame game = games.gameOf(event.getPlayer().getUniqueId());
-        if (game != null) {
-            Msg.warn(event.getPlayer(), "Deine Partie " + game.id() + " läuft noch. /chess gui öffnet das Brett.");
-        }
+        games.joined(event.getPlayer());
     }
 
     @EventHandler public void onQuit(PlayerQuitEvent event) {
