@@ -16,7 +16,7 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
         + "join <ID> | gui | draw | leave | info | connect [Chess.com-Name] | disconnect";
     private static final List<String> PLAYER_COMMANDS =
         List.of("create", "bot", "invite", "accept", "join", "gui", "draw", "resign", "leave", "info", "connect", "disconnect");
-    private static final List<String> ADMIN_COMMANDS = List.of("engine", "stockfish", "remove");
+    private static final List<String> ADMIN_COMMANDS = List.of("engine", "stockfish", "remove", "selftest");
 
     private final MineChessPlugin plugin;
     private final ChessManager games;
@@ -35,6 +35,7 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
         if (ADMIN_COMMANDS.contains(sub)) {
             if (!sender.hasPermission("minechess.admin")) Msg.error(sender, "Keine Berechtigung.");
             else if (sub.equals("stockfish") || sub.equals("engine")) games.testEngine(sender);
+            else if (sub.equals("selftest")) dev.minechess.diag.SelfTest.run(plugin, sender);
             else if (args.length < 2) Msg.error(sender, "Nutze /chess remove <ID>");
             else games.removeByAdmin(sender, args[1]);
             return true;

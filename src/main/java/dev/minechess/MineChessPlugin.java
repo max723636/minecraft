@@ -18,10 +18,11 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class MineChessPlugin extends JavaPlugin {
     private ChessManager games;
     private ChessComService chessCom;
+    private BoardRenderer renderer;
 
     @Override public void onEnable() {
         saveDefaultConfig();
-        BoardRenderer renderer = new BoardRenderer(this);
+        renderer = new BoardRenderer(this);
         ChessEngine engine = new SimpleEngine();
         if (getConfig().getBoolean("stockfish.enabled")) {
             engine = new FallbackEngine(new StockfishClient(getConfig().getString("stockfish.path", "stockfish")),
@@ -47,4 +48,5 @@ public final class MineChessPlugin extends JavaPlugin {
 
     public ChessManager games() { return games; }
     public ChessComService chessCom() { return chessCom; }
+    public BoardRenderer renderer() { return renderer; }
 }
