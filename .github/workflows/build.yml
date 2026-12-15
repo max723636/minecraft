@@ -1,0 +1,57 @@
+name: Build MineChess
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build and test
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mvn -B clean package 2>&1 | tee build.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MineChess-jar
+          path: target/minechess-*.jar
+          if-no-files-found: ignore
+
+      # The latest log and jar live on the build-output branch, so they can be read without logging in.
+      - name: Publish log and jar to build-output
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          cp build.log /tmp/out/ || true
+          cp target/minechess-*.jar /tmp/out/ 2>/dev/null || true
+          cp -r target/surefire-reports /tmp/out/ 2>/dev/null || true
+          echo "${GITHUB_SHA}" > /tmp/out/commit.txt
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan build-output
+          git rm -rf . > /dev/null
+          cp -r /tmp/out/. .
+          git add -A
+          git commit -q -m "Build output for ${GITHUB_SHA}"
+          git push -f origin build-output
+
+      - name: Fail if the build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1

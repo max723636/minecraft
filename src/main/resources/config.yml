@@ -1,0 +1,21 @@
+# Stockfish must be installed separately on the server host.
+stockfish:
+  enabled: false
+  path: "stockfish"
+  skill-level: 8
+  move-time-ms: 700
+
+clock:
+  enabled: true
+  initial-seconds: 600
+  increment-seconds: 5
+
+board:
+  # How long a finished board stays before the old blocks come back.
+  remove-after-finish-seconds: 30
+
+# Chess.com does not expose a public write/move API through PubAPI.
+# Keep disabled until an authorized Connected Board integration is approved.
+chesscom:
+  enabled: false
+  status: "not-authorized"

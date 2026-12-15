@@ -1,0 +1,15 @@
+name: MineChess
+version: '${project.version}'
+main: dev.minechess.MineChessPlugin
+api-version: '26.3'
+description: 3D and GUI chess for Paper with a Stockfish opponent.
+commands:
+  chess:
+    description: MineChess main command
+    usage: /chess <create|bot|invite|accept|join|gui|draw|leave|info|connect>
+    aliases: [mcchess]
+permissions:
+  minechess.admin:
+    default: op
+  minechess.play:
+    default: true

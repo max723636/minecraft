@@ -1,0 +1,157 @@
+package dev.minechess.command;
+
+import dev.minechess.MineChessPlugin;
+import dev.minechess.chess.ChessGame;
+import dev.minechess.chess.ChessManager;
+import dev.minechess.gui.ChessGui;
+import dev.minechess.text.Msg;
+import java.util.*;
+import org.bukkit.Bukkit;
+import org.bukkit.command.*;
+import org.bukkit.entity.Player;
+
+public final class ChessCommand implements CommandExecutor, TabCompleter {
+    private static final String USAGE =
+        "MineChess — /chess create [white|black] | bot [0-20] [white|black] | invite <Spieler> | accept | "
+        + "join <ID> | gui | draw | leave | info | connect";
+    private static final List<String> PLAYER_COMMANDS =
+        List.of("create", "bot", "invite", "accept", "join", "gui", "draw", "resign", "leave", "info", "connect");
+    private static final List<String> ADMIN_COMMANDS = List.of("stockfish", "remove");
+
+    private final MineChessPlugin plugin;
+    private final ChessManager games;
+
+    public ChessCommand(MineChessPlugin plugin, ChessManager games) {
+        this.plugin = plugin;
+        this.games = games;
+    }
+
+    @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            Msg.info(sender, USAGE);
+            return true;
+        }
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("connect")) {
+            Msg.warn(sender, "Chess.com-Synchronisierung ist noch nicht aktiv.");
+            Msg.info(sender, "Die öffentliche PubAPI ist schreibgeschützt. Für das Senden von Zügen ist eine "
+                + "separate autorisierte Connected-Board-Freigabe erforderlich.");
+            return true;
+        }
+        if (ADMIN_COMMANDS.contains(sub)) {
+            if (!sender.hasPermission("minechess.admin")) Msg.error(sender, "Keine Berechtigung.");
+            else if (sub.equals("stockfish")) games.testEngine(sender);
+            else if (args.length < 2) Msg.error(sender, "Nutze /chess remove <ID>");
+            else games.removeByAdmin(sender, args[1]);
+            return true;
+        }
+        if (!(sender instanceof Player player)) {
+            Msg.error(sender, "Dieser Befehl ist nur im Spiel verfügbar.");
+            return true;
+        }
+        if (!player.hasPermission("minechess.play")) {
+            Msg.error(player, "Keine Berechtigung.");
+            return true;
+        }
+        switch (sub) {
+            case "create" -> create(player, args);
+            case "bot" -> bot(player, args);
+            case "invite" -> {
+                if (args.length < 2) Msg.error(player, "Nutze /chess invite <Spieler>");
+                else games.invite(player, args[1]);
+            }
+            case "accept" -> games.accept(player);
+            case "join" -> {
+                if (args.length < 2) Msg.error(player, "Nutze /chess join <ID>");
+                else games.join(player, args[1]);
+            }
+            case "gui" -> {
+                ChessGame game = games.gameOf(player.getUniqueId());
+                if (game == null) Msg.error(player, "Du bist in keiner Partie.");
+                else ChessGui.open(player, game);
+            }
+            case "draw" -> games.draw(player);
+            case "leave", "resign" -> games.leave(player);
+            case "info" -> info(player);
+            default -> Msg.info(player, USAGE);
+        }
+        return true;
+    }
+
+    private void create(Player player, String[] args) {
+        Boolean white = args.length < 2 ? Boolean.TRUE : color(args[1]);
+        if (white == null) {
+            Msg.error(player, "Nutze /chess create [white|black]");
+            return;
+        }
+        ChessGame game = games.create(player, white, -1);
+        if (game == null) return;
+        Msg.ok(player, "Schachbrett erstellt. ID: " + game.id());
+        Msg.button(player, "Zweiter Spieler: /chess join " + game.id() + " oder /chess invite <Name>.",
+            "Brett öffnen", "/chess gui");
+    }
+
+    private void bot(Player player, String[] args) {
+        int level = Math.clamp(plugin.getConfig().getInt("stockfish.skill-level"), 0, 20);
+        boolean white = true;
+        for (int i = 1; i < args.length; i++) {
+            Boolean chosen = color(args[i]);
+            if (chosen != null) {
+                white = chosen;
+                continue;
+            }
+            try {
+                level = Math.clamp(Integer.parseInt(args[i]), 0, 20);
+            } catch (NumberFormatException ex) {
+                Msg.error(player, "Nutze /chess bot [0-20] [white|black]");
+                return;
+            }
+        }
+        ChessGame game = games.create(player, white, level);
+        if (game != null) Msg.ok(player, "Partie gegen Stockfish (Stufe " + level + ") beginnt.");
+    }
+
+    private void info(Player player) {
+        ChessGame own = games.gameOf(player.getUniqueId());
+        if (own != null) {
+            Msg.info(player, "Deine Partie: " + own.id() + " · Züge: " + String.join(" ", own.moves()));
+        }
+        String open = String.join(", ", openIds());
+        Msg.info(player, open.isEmpty() ? "Keine offenen Partien." : "Offene Partien: " + open);
+    }
+
+    private List<String> openIds() {
+        return games.games().stream()
+            .filter(game -> game.status() == ChessGame.Status.WAITING)
+            .map(ChessGame::id).toList();
+    }
+
+    private static Boolean color(String text) {
+        return switch (text.toLowerCase(Locale.ROOT)) {
+            case "white", "weiss", "weiß" -> Boolean.TRUE;
+            case "black", "schwarz" -> Boolean.FALSE;
+            default -> null;
+        };
+    }
+
+    @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> options = new ArrayList<>();
+        if (args.length == 1) {
+            options.addAll(PLAYER_COMMANDS);
+            if (sender.hasPermission("minechess.admin")) options.addAll(ADMIN_COMMANDS);
+        } else {
+            String sub = args[0].toLowerCase(Locale.ROOT);
+            if (args.length == 2 && sub.equals("join")) options.addAll(openIds());
+            if (args.length == 2 && sub.equals("remove")) games.games().forEach(game -> options.add(game.id()));
+            if (args.length == 2 && sub.equals("invite")) {
+                Bukkit.getOnlinePlayers().forEach(player -> options.add(player.getName()));
+            }
+            if (sub.equals("create") && args.length == 2 || sub.equals("bot") && args.length <= 3) {
+                options.addAll(List.of("white", "black"));
+            }
+        }
+        String typed = args[args.length - 1].toLowerCase(Locale.ROOT);
+        options.removeIf(option -> !option.toLowerCase(Locale.ROOT).startsWith(typed));
+        return options;
+    }
+}
