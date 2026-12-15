@@ -411,9 +411,9 @@ public final class ChessManager {
             register(game.white(), id);
             register(game.black(), id);
             if (game.status() == ChessGame.Status.ACTIVE) {
-                for (UUID id : new UUID[] {game.white(), game.black()}) {
-                    if (id != null && !id.equals(ChessGame.BOT) && online(id) == null) {
-                        offlineSince.putIfAbsent(id, now());
+                for (UUID seated : new UUID[] {game.white(), game.black()}) {
+                    if (seated != null && !seated.equals(ChessGame.BOT) && online(seated) == null) {
+                        offlineSince.putIfAbsent(seated, now());
                     }
                 }
                 syncClock(game, null);
