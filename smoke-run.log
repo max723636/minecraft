@@ -1,0 +1,18 @@
+{"id":277,"time":"2026-12-12T21:58:22Z","channel":"STABLE","commits":[{"sha":"1f0289c0fb4ee09305f07053638e58b2a015975c","time":"2026-12-11T02:15:31Z","message":"Make map update rates independent of the number of copies seen by a player (#14534)\n"}],"downloads":{"server:default":{"name":"paper-26.3-277.jar","checksums":{"sha256":"7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425"},"size":55327850,"url":"https://fill-data.papermc.io/v1/objects/7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425/paper-26.3-277.jar"}}}
+Paper download: https://fill-data.papermc.io/v1/objects/7b1ede07ecd07adea3b6fa1f6438a4e05c9ad7884306f9f91529e702be66c425/paper-26.3-277.jar
+level-type=minecraft\:flat
+generate-structures=false
+spawn-protection=0
+online-mode=false
+---- server.log (MineChess lines and errors)
+ - MineChess (0.2.0-SNAPSHOT)
+[05:41:05 ERROR]: No key layers in MapLike[{}]
+[05:41:07 INFO]: [MineChess] Loading server plugin MineChess v0.2.0-SNAPSHOT
+[05:41:09 INFO]: [MineChess] Enabling MineChess v0.2.0-SNAPSHOT
+[05:41:09 INFO]: [MineChess] MineChess aktiv. Computergegner: eingebaute KI.
+[05:41:11 INFO]: Done (13.754s)! For help, type "help"
+[05:41:39 INFO]: [MineChess] SELFTEST OK
+[05:41:39 INFO]: SELFTEST OK
+[05:41:39 INFO]: MineChess — /chess menu | create [white|black] | bot [0-20] [white|black] | invite <Spieler> | accept | join <ID> | watch <ID> | back | draw | leave | info | connect [Chess.com-Name] | disconnect
+[05:41:41 INFO]: [MineChess] Disabling MineChess v0.2.0-SNAPSHOT
+SMOKE TEST OK
