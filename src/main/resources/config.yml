@@ -24,3 +24,36 @@ game:
 board:
   # How long a finished board stays before the old blocks come back.
   remove-after-finish-seconds: 30
+  # classic (sandstone and green), wood, slate
+  theme: classic
+
+arena:
+  # true: every board stands on its own platform high in the sky; the players are taken up there and
+  # brought back down afterwards. false: the board is built on the ground in front of the player.
+  enabled: true
+  # World for the platforms; empty = the first (main) world.
+  world: ""
+  # Height of the platforms (limited to what the world allows).
+  height: 250
+  # Where the platforms are placed: around the world spawn or around the given point.
+  use-spawn: true
+  center-x: 0
+  center-z: 0
+  # Distance between two platforms (at least 30).
+  spacing: 40
+
+pieces:
+  # low (about 350 display parts per board), medium (about 900) or high (about 1400)
+  detail: medium
+
+animations:
+  enabled: true
+  # 1.0 = normal, 2.0 = twice as fast
+  speed: 1.0
+
+effects:
+  sounds: true
+
+hud:
+  # Name plates, clocks, move list and buttons in the world next to the board.
+  enabled: true

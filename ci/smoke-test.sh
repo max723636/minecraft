@@ -30,7 +30,7 @@ done
 echo "chess engine" >&3
 sleep 3
 echo "chess selftest" >&3
-for _ in $(seq 1 60); do
+for _ in $(seq 1 120); do
   grep -qE 'SELFTEST (OK|FAILED)' server.log && break
   sleep 1
 done

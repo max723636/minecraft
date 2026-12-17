@@ -3,7 +3,6 @@ package dev.minechess.command;
 import dev.minechess.MineChessPlugin;
 import dev.minechess.chess.ChessGame;
 import dev.minechess.chess.ChessManager;
-import dev.minechess.gui.ChessGui;
 import dev.minechess.text.Msg;
 import java.util.*;
 import org.bukkit.Bukkit;
@@ -12,10 +11,10 @@ import org.bukkit.entity.Player;
 
 public final class ChessCommand implements CommandExecutor, TabCompleter {
     private static final String USAGE =
-        "MineChess — /chess create [white|black] | bot [0-20] [white|black] | invite <Spieler> | accept | "
-        + "join <ID> | gui | draw | leave | info | connect [Chess.com-Name] | disconnect";
-    private static final List<String> PLAYER_COMMANDS =
-        List.of("create", "bot", "invite", "accept", "join", "gui", "draw", "resign", "leave", "info", "connect", "disconnect");
+        "MineChess — /chess menu | create [white|black] | bot [0-20] [white|black] | invite <Spieler> | accept | "
+        + "join <ID> | watch <ID> | back | draw | leave | info | connect [Chess.com-Name] | disconnect";
+    private static final List<String> PLAYER_COMMANDS = List.of("menu", "create", "bot", "invite", "accept", "join",
+        "watch", "back", "draw", "resign", "leave", "info", "connect", "disconnect");
     private static final List<String> ADMIN_COMMANDS = List.of("engine", "stockfish", "remove", "selftest");
 
     private final MineChessPlugin plugin;
@@ -28,7 +27,7 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
 
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            Msg.info(sender, USAGE);
+            if (sender instanceof Player) menu(sender); else Msg.info(sender, USAGE);
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
@@ -60,11 +59,12 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
                 if (args.length < 2) Msg.error(player, "Nutze /chess join <ID>");
                 else games.join(player, args[1]);
             }
-            case "gui" -> {
-                ChessGame game = games.gameOf(player.getUniqueId());
-                if (game == null) Msg.error(player, "Du bist in keiner Partie.");
-                else ChessGui.open(player, game);
+            case "menu", "gui", "help" -> menu(player);
+            case "watch" -> {
+                if (args.length < 2) Msg.error(player, "Nutze /chess watch <ID>");
+                else games.watch(player, args[1]);
             }
+            case "back" -> games.back(player);
             case "draw" -> games.draw(player);
             case "leave", "resign" -> games.leave(player);
             case "info" -> info(player);
@@ -87,8 +87,7 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
         ChessGame game = games.create(player, white, -1);
         if (game == null) return;
         Msg.ok(player, "Schachbrett erstellt. ID: " + game.id());
-        Msg.button(player, "Zweiter Spieler: /chess join " + game.id() + " oder /chess invite <Name>.",
-            "Brett öffnen", "/chess gui");
+        Msg.info(player, "Zweiter Spieler: /chess join " + game.id() + " oder /chess invite <Name>.");
     }
 
     private void bot(Player player, String[] args) {
@@ -109,6 +108,30 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
         }
         ChessGame game = games.create(player, white, level);
         if (game != null) Msg.ok(player, "Partie gegen den Computer (Stufe " + level + ") beginnt.");
+    }
+
+    /** A chat menu with clickable buttons. */
+    private void menu(CommandSender sender) {
+        Msg.ok(sender, "♞ MineChess");
+        Msg.buttons(sender, "Neue Partie:", new String[][] {
+            {"Gegen den Computer", "/chess bot"}, {"Für einen Freund", "/chess create"}});
+        for (ChessGame game : games.games()) {
+            if (game.status() == ChessGame.Status.WAITING) {
+                Msg.buttons(sender, "Offen (" + game.id() + ", " + describe(game) + "):",
+                    new String[][] {{"Beitreten", "/chess join " + game.id()}});
+            } else if (game.status() == ChessGame.Status.ACTIVE && game.arena()) {
+                Msg.buttons(sender, "Läuft (" + game.id() + ", " + describe(game) + "):",
+                    new String[][] {{"Zuschauen", "/chess watch " + game.id()}});
+            }
+        }
+        Msg.buttons(sender, "Sonstiges:", new String[][] {
+            {"Zurück zur Welt", "/chess back"}, {"Chess.com", "/chess connect"}});
+    }
+
+    private static String describe(ChessGame game) {
+        String white = game.whiteName().isEmpty() ? "?" : game.whiteName();
+        String black = game.blackName().isEmpty() ? "?" : game.blackName();
+        return white + " gegen " + black;
     }
 
     private void info(Player player) {
@@ -144,6 +167,9 @@ public final class ChessCommand implements CommandExecutor, TabCompleter {
         } else {
             String sub = args[0].toLowerCase(Locale.ROOT);
             if (args.length == 2 && sub.equals("join")) options.addAll(openIds());
+            if (args.length == 2 && sub.equals("watch")) {
+                games.games().stream().filter(ChessGame::arena).forEach(game -> options.add(game.id()));
+            }
             if (args.length == 2 && sub.equals("remove")) games.games().forEach(game -> options.add(game.id()));
             if (args.length == 2 && sub.equals("invite")) {
                 Bukkit.getOnlinePlayers().forEach(player -> options.add(player.getName()));

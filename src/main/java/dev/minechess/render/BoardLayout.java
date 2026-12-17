@@ -14,6 +14,13 @@ public record BoardLayout(int x, int y, int z, int forwardX, int forwardZ) {
     public int minZ() { return Math.min(blockZ(0, 0), blockZ(7, 7)); }
     public int maxZ() { return Math.max(blockZ(0, 0), blockZ(7, 7)); }
 
+    /**
+     * Continuous board coordinates: u runs across the files (file f has its centre at u = f + 0.5), v runs
+     * along the ranks. The board occupies 0..8 in both directions.
+     */
+    public double worldX(double u, double v) { return x + 0.5 + rightX() * (u - 0.5) + forwardX * (v - 0.5); }
+    public double worldZ(double u, double v) { return z + 0.5 + rightZ() * (u - 0.5) + forwardZ * (v - 0.5); }
+
     public static String square(int file, int rank) {
         return "" + (char) ('a' + file) + (rank + 1);
     }

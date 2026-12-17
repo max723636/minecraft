@@ -1,5 +1,6 @@
 package dev.minechess;
 
+import dev.minechess.arena.ArenaService;
 import dev.minechess.chess.ChessManager;
 import dev.minechess.chesscom.ChessComService;
 import dev.minechess.chess.GameStore;
@@ -19,6 +20,7 @@ public final class MineChessPlugin extends JavaPlugin {
     private ChessManager games;
     private ChessComService chessCom;
     private BoardRenderer renderer;
+    private ArenaService arena;
 
     @Override public void onEnable() {
         saveDefaultConfig();
@@ -29,13 +31,15 @@ public final class MineChessPlugin extends JavaPlugin {
                 engine, message -> getLogger().warning(message));
         }
         chessCom = new ChessComService(this);
-        games = new ChessManager(this, renderer, new GameStore(getDataFolder(), getLogger()), engine);
+        arena = new ArenaService(this);
+        games = new ChessManager(this, renderer, arena, new GameStore(getDataFolder(), getLogger()), engine);
+        arena.bind(games::games, games::gameById);
         ChessCommand command = new ChessCommand(this, games);
         PluginCommand chess = Objects.requireNonNull(getCommand("chess"), "chess fehlt in plugin.yml");
         chess.setExecutor(command);
         chess.setTabCompleter(command);
         getServer().getPluginManager().registerEvents(new ChessListener(this, games, renderer), this);
-        getServer().getPluginManager().registerEvents(new ProtectionListener(renderer), this);
+        getServer().getPluginManager().registerEvents(new ProtectionListener(renderer, arena), this);
         games.load();
         getServer().getScheduler().runTaskTimer(this, games::tick, 10L, 10L);
         getLogger().info("MineChess aktiv. Computergegner: " + engine.name() + ".");
@@ -49,4 +53,5 @@ public final class MineChessPlugin extends JavaPlugin {
     public ChessManager games() { return games; }
     public ChessComService chessCom() { return chessCom; }
     public BoardRenderer renderer() { return renderer; }
+    public ArenaService arena() { return arena; }
 }
