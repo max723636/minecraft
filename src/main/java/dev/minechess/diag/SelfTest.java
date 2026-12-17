@@ -149,7 +149,8 @@ public final class SelfTest {
         check(problems, slow.game().sans().equals(List.of("e4", "a6", "e5", "d5", "exd6", "Nf6", "Nf3", "Nc6", "Bc4", "exd6", "O-O")),
             "Notation Spiel 2: " + slow.game().sans());
         check(problems, bot.ply() == 2, "Der Computer hat nicht geantwortet, Züge: " + bot.moves());
-        check(problems, !rapid.game().capturedByWhite().isEmpty() && rapid.game().capturedByBlack().size() == 2,
+        check(problems, rapid.game().capturedByWhite().equals(List.of("PAWN", "PAWN", "ROOK"))
+                && rapid.game().capturedByBlack().equals(List.of("QUEEN")),
             "Geschlagene Figuren falsch: " + rapid.game().capturedByWhite() + " / " + rapid.game().capturedByBlack());
         for (ChessGame game : List.of(rapid.game(), slow.game(), mate.game(), bot)) {
             for (String problem : renderer.verify(game)) problems.add(game.id() + ": " + problem);
